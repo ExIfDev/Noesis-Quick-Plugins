@@ -47,20 +47,28 @@ def LoadRGBA(data, texList, inName):
     bs = NoeBitStream(data)
     W = 256
     H = 256
-    INNAME = ""
-    if not rapi.getInputName().endswith(".TEX"):
+
+    if not rapi.getInputName().upper().endswith(".TEX"):
         INNAME = inName
     else:
         INNAME = rapi.getInputName()
-    palData = rapi.loadIntoByteArray(
-        os.path.normpath(os.path.join(
-            rapi.getDirForFilePath(INNAME),
-            os.pardir, "SYS.COL"
-        ))
-    )
+
+    root = os.path.dirname(INNAME)
+
+    while os.path.basename(root).upper() != "IGNITION":
+        parent = os.path.dirname(root)
+        if parent == root:
+            noesis.doException("/IGNITION root folder not found, you must open from the game folder!")
+            return 0
+        root = parent
+
+    palPath = os.path.join(root, "SYS.COL")
+    print(palPath)
+
+    palData = rapi.loadIntoByteArray(palPath)
     pal = palData[8:8+768]
 
-    for i in range(6):
+    for i in range(len(data) // (W * H)):
         pData = bs.readBytes(W * H)
         rgba = rapi.imageDecodeRawPal(pData, pal, W, H, 8, "r8g8b8")
 
@@ -82,15 +90,16 @@ def LoadMdl(data, mdl_list):
     matDict = {}
     texDir = rapi.getDirForFilePath(rapi.getInputName())
     texList = []
-    for mi in range(5):
+    bs.readBytes(8)
+    MESH_COUNT = bs.readUInt()
+    for mi in range(MESH_COUNT):
         vBuf = bytearray()
         uv0Buf = bytearray()
         idxGroups = {}
 
-        bs.readBytes(8)
         ID = bs.readInt()
-        x = bs.readInt() * -1
-        y = bs.readInt()
+        x = bs.readInt()
+        y = -bs.readInt()
         z = bs.readInt()
         trs = NoeVec3((x, y, z))
 
@@ -146,7 +155,7 @@ def LoadMdl(data, mdl_list):
 
         tMtx = NoeMat43()
         tMtx[3] = trs
-        rapi.rpgSetTransform(tMtx.transpose().inverse())
+        rapi.rpgSetTransform(tMtx)
 
         rapi.rpgBindPositionBuffer(vBuf, noesis.RPGEODATA_FLOAT, 12)
         rapi.rpgBindUV1Buffer(uv0Buf, noesis.RPGEODATA_FLOAT, 8)
@@ -172,7 +181,7 @@ def LoadMdl(data, mdl_list):
 def LoadArc(fileName, fileLen, justChecking):
     data = rapi.loadIntoByteArray(fileName)
     bsd  = NoeBitStream(data)
-    
+    isCars = os.path.basename(fileName).upper() == "CARS.PLC"
     noesis.logPopup()
     #Header check
     val = bsd.readUInt()
@@ -192,15 +201,18 @@ def LoadArc(fileName, fileLen, justChecking):
     
     models = {}
     for f in range(FILE_COUNT):
-        outFile = bytearray()
         MESH_OFFSET = bsd.readUInt()*4
         ID = bsd.readInt()
         x = bsd.readInt()
         y = bsd.readInt()
         z = bsd.readInt()
         
-        modelID = ID // 10
-        partID = ID % 10
+        if isCars:
+            modelID = ID // 10
+            partID = ID % 10
+        else:
+            modelID = 0
+            partID = f
         
         if f+1 != FILE_COUNT:
             NEX = bsd.readUInt()*4
@@ -214,25 +226,31 @@ def LoadArc(fileName, fileLen, justChecking):
         bs.seek(MESH_OFFSET,NOESEEK_ABS)
         oMdata = bs.readBytes(SIZE)
         bsr = NoeBitStream()
-        bsr.writeInt64(0x4D46544E494E4749) #IGNINTFMT (ignition intermediate format)
         bsr.writeInt(ID)
         bsr.writeInt(x)
         bsr.writeInt(y)
         bsr.writeInt(z)
         bsr.writeBytes(oMdata)
         
-        
         if modelID not in models:
             models[modelID] = {}
         models[modelID][partID] = bsr.getBuffer(0, bsr.getSize())
         
-        
-    for carID, parts in sorted(models.items()):
-        outFile = bytearray()
-        for partID in range(5):
-            outFile.extend(parts[partID])
+    outFile = bytearray()
+    for modelID, parts in sorted(models.items()):
+        bsr = NoeBitStream()
+        bsr.writeInt64(0x4D46544E494E4749) # IGNINTFM (Ignition intermediate model format)
+        bsr.writeUInt(len(parts))
 
-        rapi.exportArchiveFile(hex(carID) + ".igmo", outFile)
+        for partID in sorted(parts):
+            bsr.writeBytes(parts[partID])
+
+        if isCars:
+            name = hex(modelID)
+        else:
+            name = os.path.splitext(os.path.basename(fileName))[0]
+        outFile = bsr.getBuffer(0, bsr.getSize())
+        rapi.exportArchiveFile(name + ".igmo", outFile)
     noeTexList = []
     mrTexPath = rapi.getExtensionlessName(fileName)+".TEX"
     mrTex = rapi.loadIntoByteArray(mrTexPath)
