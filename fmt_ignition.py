@@ -53,24 +53,28 @@ def LoadRGBA(data, texList, inName):
     else:
         INNAME = rapi.getInputName()
 
-    root = os.path.dirname(INNAME)
+    palPath = rapi.getExtensionlessName(INNAME) + ".COL"
 
-    while os.path.basename(root).upper() != "IGNITION":
-        parent = os.path.dirname(root)
-        if parent == root:
-            noesis.doException("/IGNITION root folder not found, you must open from the game folder!")
-            return 0
-        root = parent
+    if not os.path.isfile(palPath):
+        root = os.path.dirname(INNAME)
 
-    palPath = os.path.join(root, "SYS.COL")
-    print(palPath)
+        while os.path.basename(root).upper() != "IGNITION":
+            parent = os.path.dirname(root)
+            if parent == root:
+                noesis.doException("IGNITION root folder not found!")
+                return 0
+            root = parent
+        palPath = os.path.join(root, "SYS.COL")
 
     palData = rapi.loadIntoByteArray(palPath)
     pal = palData[8:8+768]
 
     for i in range(len(data) // (W * H)):
         pData = bs.readBytes(W * H)
-        rgba = rapi.imageDecodeRawPal(pData, pal, W, H, 8, "r8g8b8")
+
+        rgba = rapi.imageDecodeRawPal(
+            pData, pal, W, H, 8, "r8g8b8"
+        )
 
         texList.append(NoeTexture(
             "page_" + str(i),
