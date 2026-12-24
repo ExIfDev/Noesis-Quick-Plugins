@@ -68,14 +68,25 @@ def LoadRGBA(data, texList, inName):
 
     palData = rapi.loadIntoByteArray(palPath)
     pal = palData[8:8+768]
+    palRGBA = bytearray()
 
-    for i in range(len(data) // (W * H)):
-        pData = bs.readBytes(W * H)
+    for i in range(256):
+        r, g, b = pal[i*3:i*3+3]
+        a = 0 if i == 0 else 255
+        palRGBA.extend((r, g, b, a))
 
-        rgba = rapi.imageDecodeRawPal(
-            pData, pal, W, H, 8, "r8g8b8"
-        )
+    PAGE_SIZE = W * H
 
+    for offset in range(0, len(data), PAGE_SIZE):
+        i = offset // PAGE_SIZE
+        pData = bytearray(data[offset:offset + PAGE_SIZE])
+        #some tex have incomplete page (?)
+        if len(pData) < PAGE_SIZE:
+            if not any(pData):
+                break
+            pData.extend(bytes(PAGE_SIZE - len(pData)))
+
+        rgba = rapi.imageDecodeRawPal(pData, palRGBA, W, H, 8, "r8g8b8a8")
         texList.append(NoeTexture(
             "page_" + str(i),
             W, H, rgba,
