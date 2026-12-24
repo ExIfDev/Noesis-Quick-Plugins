@@ -89,6 +89,7 @@ def LoadMdl(data, mdl_list):
     bs = NoeBitStream(data)
     rapi.rpgCreateContext()
     rapi.rpgSetOption(noesis.RPGOPT_TRIWINDBACKWARD, 1)
+    rapi.rpgSetOption(noesis.RPGOPT_SWAPHANDEDNESS, 1)
 
     mats = []
     matDict = {}
