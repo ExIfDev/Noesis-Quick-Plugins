@@ -46,7 +46,7 @@ def ChkMdl(data):
 def LoadRes(fileName, fileLen, justChecking):#sub_40918
     data = rapi.loadIntoByteArray(fileName)
     bs  = NoeBitStream(data, NOE_LITTLEENDIAN)
-    noesis.logPopup()
+    #noesis.logPopup()
     
     bmp_dict = [] #offs width height
     texp_dict = []
